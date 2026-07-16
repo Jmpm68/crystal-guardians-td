@@ -36,6 +36,7 @@ function Battle({ onRestart }: { onRestart: () => void }) {
   const [selTowerId, setSelTowerId] = useState<number | null>(null)
   const [heroSel, setHeroSel] = useState(false)
   const [towerTip, setTowerTip] = useState<{ type: TowerType; y: number } | null>(null)
+  const [panning, setPanning] = useState(false)
   const [, forceTick] = useReducer(x => x + 1, 0)
 
   const keysRef = useRef(new Set<string>())
@@ -97,10 +98,19 @@ function Battle({ onRestart }: { onRestart: () => void }) {
     }
     raf = requestAnimationFrame(loop)
 
-    // wheel zoom (non-passive so we can prevent page scroll)
+    // wheel: zoom (mouse wheel / trackpad pinch) or pan (trackpad horizontal,
+    // shift+wheel). Non-passive so we can prevent page scroll.
     const onWheel = (e: WheelEvent) => {
       e.preventDefault()
       const rect = canvas.getBoundingClientRect()
+      const sideways = Math.abs(e.deltaX) > Math.abs(e.deltaY)
+      if (!e.ctrlKey && !e.metaKey && (sideways || e.shiftKey)) {
+        // trackpad horizontal scroll / shift+wheel pans
+        const s = (rect.width / MAP_W) * eng.camera.zoom
+        const d = sideways ? e.deltaX : e.deltaY
+        eng.camera.panBy(d / s, sideways ? e.deltaY / s : 0)
+        return
+      }
       eng.camera.zoomAt(
         Math.pow(1.0018, -e.deltaY),
         e.clientX - rect.left, e.clientY - rect.top,
@@ -196,8 +206,8 @@ function Battle({ onRestart }: { onRestart: () => void }) {
 
   const onPointerDown = (ev: React.PointerEvent) => {
     const canvas = canvasRef.current!
+    const { px, py } = canvasPos(ev)
     if (ev.pointerType === 'touch') {
-      const { px, py } = canvasPos(ev)
       touchesRef.current.set(ev.pointerId, { x: px, y: py })
       canvas.setPointerCapture(ev.pointerId)
       if (touchesRef.current.size === 2) {
@@ -209,15 +219,13 @@ function Battle({ onRestart }: { onRestart: () => void }) {
       }
       return
     }
-    // mouse: middle/right button drags the camera
-    if (ev.button === 1 || ev.button === 2) {
-      ev.preventDefault()
-      const { px, py } = canvasPos(ev)
-      dragRef.current = { id: ev.pointerId, x: px, y: py, moved: false, tap: false }
+    // mouse: ANY button drags the camera; a left press that doesn't move
+    // beyond the tap threshold acts on release (build/select/order).
+    if (ev.button === 0 || ev.button === 1 || ev.button === 2) {
+      if (ev.button !== 0) ev.preventDefault()
+      dragRef.current = { id: ev.pointerId, x: px, y: py, moved: false, tap: ev.button === 0 }
       canvas.setPointerCapture(ev.pointerId)
-      return
     }
-    if (ev.button === 0) doTap(ev)
   }
 
   const onPointerMove = (ev: React.PointerEvent) => {
@@ -247,7 +255,8 @@ function Battle({ onRestart }: { onRestart: () => void }) {
     const drag = dragRef.current
     if (drag && drag.id === ev.pointerId) {
       const dx = px - drag.x, dy = py - drag.y
-      if (drag.tap && !drag.moved && Math.hypot(dx, dy) < 9) return
+      if (drag.tap && !drag.moved && Math.hypot(dx, dy) < 8) return
+      if (!drag.moved) setPanning(true)
       drag.moved = true
       engine.camera.dragBy(dx, dy, rw)
       drag.x = px; drag.y = py
@@ -259,13 +268,12 @@ function Battle({ onRestart }: { onRestart: () => void }) {
     if (ev.pointerType === 'touch') {
       touchesRef.current.delete(ev.pointerId)
       if (touchesRef.current.size < 2) pinchRef.current = null
-      if (drag && drag.id === ev.pointerId) {
-        if (drag.tap && !drag.moved) doTap(ev)
-        dragRef.current = null
-      }
-      return
     }
-    if (drag && drag.id === ev.pointerId) dragRef.current = null
+    if (drag && drag.id === ev.pointerId) {
+      if (drag.tap && !drag.moved) doTap(ev)
+      dragRef.current = null
+      setPanning(false)
+    }
   }
 
   const zoomBtn = (factor: number) => {
@@ -357,7 +365,7 @@ function Battle({ onRestart }: { onRestart: () => void }) {
             onPointerUp={onPointerUp}
             onPointerCancel={onPointerUp}
             onPointerLeave={() => { if (engine) engine.hoverTile = null; mouseRef.current.over = false }}
-            className={`max-h-full w-full rounded-xl shadow-2xl ring-1 ring-black/60 ${buildType ? 'cursor-crosshair' : 'cursor-default'}`}
+            className={`max-h-full w-full rounded-xl shadow-2xl ring-1 ring-black/60 ${panning ? 'cursor-grabbing' : buildType ? 'cursor-crosshair' : 'cursor-grab'}`}
             style={{ aspectRatio: `${MAP_W}/${MAP_H}`, maxWidth: `calc((100vh - 158px) * ${MAP_W / MAP_H})`, touchAction: 'none' }}
           />
           {/* camera controls */}
@@ -367,7 +375,7 @@ function Battle({ onRestart }: { onRestart: () => void }) {
             <CamBtn label="−" title="Zoom out" onClick={() => zoomBtn(1 / 1.3)} />
           </div>
           <div className="pointer-events-none absolute left-3 top-2 hidden rounded-full bg-black/45 px-3 py-1 text-[10px] text-slate-300/90 backdrop-blur-sm lg:block">
-            🖱️ Right-drag / WASD · pan &nbsp;•&nbsp; Scroll · zoom
+            🖱️ Drag / WASD · pan &nbsp;•&nbsp; Scroll · zoom
           </div>
           {/* hero speech bubble */}
           {eng?.heroSpeech && (
