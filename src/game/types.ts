@@ -66,10 +66,14 @@ export interface Enemy {
   reached: boolean
   bounty: number
   hitFlash: number
+  spawnAnim: number      // scale-in on spawn
 }
 
 // ─── Towers ─────────────────────────────────────────────────────────────────
+export type Rarity = 'common' | 'rare' | 'epic' | 'legendary'
+
 export interface TowerDef {
+  rarity: Rarity
   name: string
   icon: string
   cost: number
@@ -107,6 +111,8 @@ export interface Tower {
   targetMode: TargetMode
   buffT: number          // hero blessing timer
   buffMult: number
+  spawnAnim: number      // place bounce-in timer
+  flash: number          // muzzle flash timer
 }
 
 // ─── Projectiles ────────────────────────────────────────────────────────────
@@ -161,6 +167,13 @@ export interface MapTheme {
   grass1: string; grass2: string; path: string; pathEdge: string
   deco: string; crystal: string
 }
+/** Designer-authored terrain feature: blocks building and gets themed artwork,
+ *  defined purely as data — no code changes needed per map. */
+export interface MapFeature {
+  type: 'water' | 'rocks' | 'crystals'
+  tiles: [number, number][]
+}
+
 export interface MapDef {
   id: string
   name: string
@@ -168,6 +181,7 @@ export interface MapDef {
   waypoints: [number, number][]   // grid coords
   theme: MapTheme
   unlockBestWave: number          // best wave needed on previous map (0 = free)
+  features?: MapFeature[]         // unbuildable terrain metadata
 }
 
 // ─── Heroes ─────────────────────────────────────────────────────────────────
@@ -239,6 +253,7 @@ export interface Settings {
   screenShake: boolean
   showFps: boolean
   showRanges: boolean
+  edgeScroll: boolean
 }
 
 export interface Progress {

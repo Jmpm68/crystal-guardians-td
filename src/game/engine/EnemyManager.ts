@@ -32,8 +32,13 @@ export class EnemyManager {
       dead: false, reached: false,
       bounty: Math.max(1, Math.round(def.bounty * this.engine.diffCfg.goldMult)),
       hitFlash: 0,
+      spawnAnim: 0.3,
     }
     this.enemies.push(e)
+    // spawn flash at the portal
+    if (atDist === 0) {
+      this.engine.particles.spawn({ x: e.x, y: e.y, life: 0.35, size: 16, color: '#c4b5fd', kind: 'ring' })
+    }
     return e
   }
 
@@ -52,6 +57,7 @@ export class EnemyManager {
       if (e.dead) continue
       e.wobble += dt * 6
       if (e.hitFlash > 0) e.hitFlash -= dt
+      if (e.spawnAnim > 0) e.spawnAnim -= dt
 
       // ── status effect ticks ──
       const fx = e.fx

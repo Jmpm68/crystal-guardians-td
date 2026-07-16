@@ -30,6 +30,7 @@ export class TowerManager {
       beamRamp: 1, kills: 0, dmgDealt: 0, invested: def.cost,
       targetMode: type === 'sniper' ? 'strong' : 'first',
       buffT: 0, buffMult: 1,
+      spawnAnim: 0.35, flash: 0,
     }
     this.towers.push(t)
     eng.stats.towersBuilt++
@@ -99,6 +100,8 @@ export class TowerManager {
     const eng = this.engine
     for (const t of this.towers) {
       if (t.buffT > 0) { t.buffT -= dt; if (t.buffT <= 0) t.buffMult = 1 }
+      if (t.spawnAnim > 0) t.spawnAnim -= dt
+      if (t.flash > 0) t.flash -= dt
       t.cooldown -= dt
 
       const range = this.range(t)
@@ -148,6 +151,7 @@ export class TowerManager {
     const eng = this.engine
     const dmg = this.damage(t)
     const maxed = t.level >= MAX_LEVEL
+    t.flash = 0.08
 
     switch (t.type) {
       case 'archer': {

@@ -75,6 +75,15 @@ export function formatTime(sec: number): string {
   return `${m}:${s.toString().padStart(2, '0')}`
 }
 
+/** Lighten (amt > 0) or darken (amt < 0) a #rrggbb color. */
+export function shade(hex: string, amt: number): string {
+  const n = parseInt(hex.slice(1), 16)
+  const r = clamp(((n >> 16) & 255) + amt, 0, 255)
+  const g = clamp(((n >> 8) & 255) + amt, 0, 255)
+  const b = clamp((n & 255) + amt, 0, 255)
+  return `rgb(${r},${g},${b})`
+}
+
 export function formatNum(n: number): string {
   if (n >= 1e6) return (n / 1e6).toFixed(1) + 'M'
   if (n >= 1e4) return (n / 1e3).toFixed(1) + 'k'

@@ -45,6 +45,7 @@ export default function SettingsScreen() {
           <Toggle label="Screen shake" value={settings.screenShake} onChange={v => setSettings({ screenShake: v })} />
           <Toggle label="Show FPS counter" value={settings.showFps} onChange={v => setSettings({ showFps: v })} />
           <Toggle label="Show range previews" value={settings.showRanges} onChange={v => setSettings({ showRanges: v })} />
+          <Toggle label="Edge scrolling (pan camera at screen edge)" value={settings.edgeScroll} onChange={v => setSettings({ edgeScroll: v })} />
         </div>
 
         <div className="rounded-xl border border-rose-500/30 bg-slate-900/70 p-4">

@@ -20,6 +20,7 @@ export function defaultProgress(): Progress {
     settings: {
       musicVol: 0.4, sfxVol: 0.7, autoStart: false,
       screenShake: true, showFps: true, showRanges: true,
+      edgeScroll: false,
     },
   }
 }

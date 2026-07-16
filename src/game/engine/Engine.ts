@@ -5,6 +5,8 @@ import { HEROES } from '../config/heroes'
 import { ACHIEVEMENTS } from '../config/achievements'
 import { Path } from './utils'
 import { audio } from './Audio'
+import { Camera } from './Camera'
+import { buildTerrain, tileKey, type TerrainData } from './Terrain'
 import { ParticleSystem } from './Particles'
 import { EnemyManager } from './EnemyManager'
 import { TowerManager } from './TowerManager'
@@ -19,6 +21,8 @@ export class Engine {
   readonly height = MAP_H
   map: MapDef
   path: Path
+  camera = new Camera()
+  terrain!: TerrainData
   private buildable: boolean[] = []
 
   particles = new ParticleSystem()
@@ -74,11 +78,15 @@ export class Engine {
     this.maxLives = this.diffCfg.lives
     this.autoStart = useStore.getState().progress.settings.autoStart
 
-    // precompute buildable grid (not too close to the path, inside bounds)
+    // terrain data layer: decorations + designer features → blocked tiles
+    this.terrain = buildTerrain(this.map, this.path)
+    // precompute buildable grid: clear of the road AND not terrain-blocked
     for (let gy = 0; gy < GRID_H; gy++) {
       for (let gx = 0; gx < GRID_W; gx++) {
         const c = { x: gx * TILE + TILE / 2, y: gy * TILE + TILE / 2 }
-        this.buildable[gy * GRID_W + gx] = this.path.distanceTo(c.x, c.y) > TILE * 0.85
+        this.buildable[gy * GRID_W + gx] =
+          this.path.distanceTo(c.x, c.y) > TILE * 0.85 &&
+          !this.terrain.blocked.has(tileKey(gx, gy))
       }
     }
 
