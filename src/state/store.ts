@@ -14,7 +14,7 @@ export interface HudState {
   enemiesAlive: number
   fps: number
   time: number
-  speed: 1 | 2 | 4
+  speed: 1 | 2 | 4 | 8 | 16
   paused: boolean
   gameOver: 'victory' | 'defeat' | null
   endless: boolean

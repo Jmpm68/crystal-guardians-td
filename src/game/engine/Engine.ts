@@ -39,7 +39,7 @@ export class Engine {
   lives = 0
   maxLives = 0
   time = 0
-  speed: 1 | 2 | 4 = 1
+  speed: 1 | 2 | 4 | 8 | 16 = 1
   paused = false
   gameOver: 'victory' | 'defeat' | null = null
   endless = false
@@ -271,7 +271,7 @@ export class Engine {
     return this.towerMgr.place(type, gx, gy) !== null
   }
   startWave() { this.waveMgr.startNext() }
-  setSpeed(s: 1 | 2 | 4) { this.speed = s; this.syncStore() }
+  setSpeed(s: 1 | 2 | 4 | 8 | 16) { this.speed = s; this.syncStore() }
   setPaused(p: boolean) { this.paused = p; this.syncStore() }
   castUltimate(): boolean {
     const ok = this.hero?.castUltimate() ?? false

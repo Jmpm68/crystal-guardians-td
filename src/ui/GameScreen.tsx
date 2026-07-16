@@ -37,6 +37,7 @@ function Battle({ onRestart }: { onRestart: () => void }) {
   const [heroSel, setHeroSel] = useState(false)
   const [towerTip, setTowerTip] = useState<{ type: TowerType; y: number } | null>(null)
   const [panning, setPanning] = useState(false)
+  const [panelMin, setPanelMin] = useState(false)
   const [, forceTick] = useReducer(x => x + 1, 0)
 
   const keysRef = useRef(new Set<string>())
@@ -98,24 +99,33 @@ function Battle({ onRestart }: { onRestart: () => void }) {
     }
     raf = requestAnimationFrame(loop)
 
-    // wheel: zoom (mouse wheel / trackpad pinch) or pan (trackpad horizontal,
-    // shift+wheel). Non-passive so we can prevent page scroll.
+    // wheel routing (non-passive so we can prevent page scroll):
+    //  - trackpad pinch (ctrl/meta wheel)  → zoom
+    //  - trackpad two-finger scroll        → pan both axes
+    //  - discrete mouse scroll wheel       → zoom (up = in, down = out)
     const onWheel = (e: WheelEvent) => {
       e.preventDefault()
       const rect = canvas.getBoundingClientRect()
-      const sideways = Math.abs(e.deltaX) > Math.abs(e.deltaY)
-      if (!e.ctrlKey && !e.metaKey && (sideways || e.shiftKey)) {
-        // trackpad horizontal scroll / shift+wheel pans
-        const s = (rect.width / MAP_W) * eng.camera.zoom
-        const d = sideways ? e.deltaX : e.deltaY
-        eng.camera.panBy(d / s, sideways ? e.deltaY / s : 0)
+      const px = e.clientX - rect.left, py = e.clientY - rect.top
+      if (e.ctrlKey || e.metaKey) {
+        // macOS/Windows trackpad pinch gestures arrive as ctrl+wheel
+        eng.camera.zoomAt(Math.pow(1.008, -e.deltaY), px, py, rect.width, rect.height)
         return
       }
-      eng.camera.zoomAt(
-        Math.pow(1.0018, -e.deltaY),
-        e.clientX - rect.left, e.clientY - rect.top,
-        rect.width, rect.height,
+      // touchpad heuristic: pixel-mode deltas that are small, have an X
+      // component, or match Chrome's wheelDeltaY === -3 * deltaY signature
+      const wdy = (e as WheelEvent & { wheelDeltaY?: number }).wheelDeltaY
+      const isTouchpad = e.deltaMode === 0 && (
+        Math.abs(e.deltaX) > 0.5 ||
+        Math.abs(e.deltaY) < 40 ||
+        (typeof wdy === 'number' && wdy === -3 * e.deltaY)
       )
+      if (e.shiftKey || isTouchpad) {
+        const s = (rect.width / MAP_W) * eng.camera.zoom
+        eng.camera.panBy(e.deltaX / s, e.deltaY / s)
+        return
+      }
+      eng.camera.zoomAt(Math.pow(1.0018, -e.deltaY), px, py, rect.width, rect.height)
     }
     canvas.addEventListener('wheel', onWheel, { passive: false })
 
@@ -152,6 +162,15 @@ function Battle({ onRestart }: { onRestart: () => void }) {
     const t = setInterval(() => forceTick(), 300)
     return () => clearInterval(t)
   }, [])
+
+  // On phones the info panel is a bottom sheet that covers the battlefield —
+  // start it minimized when selecting the hero so move orders stay visible.
+  useEffect(() => {
+    if (heroSel) setPanelMin(window.innerWidth < 768)
+  }, [heroSel])
+  useEffect(() => {
+    if (selTowerId !== null) setPanelMin(false)
+  }, [selTowerId])
 
   const canvasPos = (ev: { clientX: number; clientY: number }) => {
     const r = canvasRef.current!.getBoundingClientRect()
@@ -391,18 +410,39 @@ function Battle({ onRestart }: { onRestart: () => void }) {
           )}
         </div>
 
-        {/* ══ RIGHT: CONTEXTUAL INFO PANEL ══ */}
+        {/* ══ RIGHT: CONTEXTUAL INFO PANEL (collapsible) ══ */}
         {showPanel && (
-          <div className="scroll-thin absolute inset-x-0 bottom-0 z-20 max-h-[55%] overflow-y-auto rounded-t-2xl border-t border-slate-600/60 bg-slate-900/95 p-3 shadow-2xl backdrop-blur md:static md:max-h-none md:w-64 md:rounded-none md:border-l md:border-t-0">
-            {selTower && eng && (
-              <TowerPanel
-                tower={selTower} eng={eng} gold={hud.gold}
-                onClose={() => setSelTowerId(null)}
-                onSold={() => setSelTowerId(null)}
-              />
-            )}
-            {heroSel && eng?.hero && (
-              <HeroPanel eng={eng} onClose={() => setHeroSel(false)} />
+          <div className={`scroll-thin absolute inset-x-0 bottom-0 z-20 overflow-y-auto rounded-t-2xl border-t border-slate-600/60 bg-slate-900/95 p-3 shadow-2xl backdrop-blur md:static md:max-h-none md:rounded-none md:border-l md:border-t-0 ${
+            panelMin ? 'max-h-20 md:w-48' : 'max-h-[45%] md:w-64'
+          }`}>
+            <button
+              onClick={() => { audio.play('click'); setPanelMin(m => !m) }}
+              className="mb-2 flex w-full items-center justify-center gap-1.5 rounded-lg bg-slate-800/80 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400 transition hover:bg-slate-700 hover:text-slate-200">
+              {panelMin ? '▲ Show details' : '▼ Hide — view map'}
+            </button>
+            {panelMin ? (
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="truncate font-bold text-slate-200">
+                  {heroSel && eng?.hero
+                    ? `🦸 ${eng.hero.def.name} — tap map to move`
+                    : selTower ? `${selTower.def.icon} ${selTower.def.name} Lv${selTower.level}` : ''}
+                </span>
+                <button onClick={() => { setHeroSel(false); setSelTowerId(null) }}
+                  className="shrink-0 rounded-lg px-2 py-0.5 text-slate-400 hover:bg-slate-800">✕</button>
+              </div>
+            ) : (
+              <>
+                {selTower && eng && (
+                  <TowerPanel
+                    tower={selTower} eng={eng} gold={hud.gold}
+                    onClose={() => setSelTowerId(null)}
+                    onSold={() => setSelTowerId(null)}
+                  />
+                )}
+                {heroSel && eng?.hero && (
+                  <HeroPanel eng={eng} onClose={() => setHeroSel(false)} />
+                )}
+              </>
             )}
           </div>
         )}
@@ -438,10 +478,10 @@ function Battle({ onRestart }: { onRestart: () => void }) {
           </button>
           {/* segmented speed control */}
           <div className="flex overflow-hidden rounded-xl border border-slate-600 bg-slate-800">
-            {([1, 2, 4] as const).map(s => (
+            {([1, 2, 4, 8, 16] as const).map(s => (
               <button key={s}
                 onClick={() => { audio.play('click'); eng?.setSpeed(s) }}
-                className={`px-2 py-2 text-xs font-bold transition-colors md:px-2.5 ${
+                className={`px-1.5 py-2 text-[11px] font-bold tabular-nums transition-colors md:px-2 ${
                   hud.speed === s ? 'bg-sky-500/40 text-sky-100' : 'text-slate-400 hover:bg-slate-700'
                 }`}>
                 {s}x
